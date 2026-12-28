@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>茶叶溯源测试</title>
+</head>
+<body>
+<h1 id="t">测试中</h1>
+<p>lux: <span id="lux">--</span></p>
+<p>soil: <span id="soil">--</span></p>
+<script>
+document.getElementById("t").innerText="JS已加载";
+var p=new URLSearchParams(location.search);
+document.getElementById("lux").innerText=p.get("lux")||"无";
+document.getElementById("soil").innerText=p.get("soil")||"无";
+</script>
+</body>
+</html>
