@@ -1,20 +1,22 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>茶园实时监测</title>
+<title>茶叶溯源 · 实时监测</title>
 <style>
 body{max-width:850px;margin:auto;background:#f3f6ef;color:#174735;padding:5%;font:16px/1.75 "Microsoft YaHei",sans-serif}
 header,article{padding:24px;border-radius:20px;background:white;margin-bottom:15px}
 header{background:linear-gradient(125deg,#103d34,#347653);color:white}
 h1{margin:8px 0}b{display:block;font-size:28px}small,footer{color:#567267}
 section{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+section{grid-template-columns:1fr 1fr}header{background:radial-gradient(circle at 88% 35%,#f6dc88 0 24px,transparent 25px),linear-gradient(150deg,#103f34 65%,#22604b 65% 76%,#417e57 76% 86%,#70a361 86%)}h1{overflow-wrap:anywhere;font-size:clamp(20px,4vw,32px)}article{border:1px solid #dce8df;box-shadow:0 5px 14px #14332906;margin:0}footer{margin-top:16px}#state{color:#7b571f}#state.live{color:#0c7048}small{display:block} @media(max-width:540px){article{padding:14px}b{font-size:21px}small{font-size:12px}header{background:#134f40}}
 </style>
-<header>茶叶溯源 · 环境监测<h1 id="batch"></h1>设备 node_A1</header>
+<header>茶叶溯源 · 环境监测<h1 id="batch"></h1>监测节点　node_A1</header>
 <p id="state">正在连接数据服务…</p>
 <section>
-<article>光照强度<b id="light">—</b><small>勒克斯 lx</small></article>
+<article>光照强度<b id="light">—</b><small><span id="ls">照度 · lx</span></small></article>
 <article>人员活动<b id="pir">—</b><small id="count">开机累计次数</small></article>
 <article>土壤相对湿度<b id="soil">—</b><small id="cal">等待数据</small></article>
+<article>无线信号<b id="wifi">—</b><small>Wi-Fi · dBm</small></article>
 </section>
 <footer id="stamp">尚无采集时间</footer>
 <footer>公共测试数据源 · 未验证设备签名</footer>
@@ -23,20 +25,25 @@ section{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px
 const q=new URLSearchParams(location.search), batch=q.get('batch')||'TEA-20260405-01';
 const put=(k,v)=>document.getElementById(k).textContent=v;
 put('batch',batch);
-let last=0,connection='等待设备上报';
+let unsynced=false,last=0,connection='等待设备上报';
 function refresh(){
  const age=Date.now()-last;
+ document.getElementById('state').className=last&&age<=90000&&!unsynced&&connection==='等待设备上报'?'live':'';
+ if(unsynced&&!last&&connection==='等待设备上报'){put('state','已收到未校时记录 · 等待带采集时间的数据');return}
  put('state',!last?connection:age>90000?'数据已过期 · 显示上次读数':connection==='等待设备上报'?'已收到数据 · 约每 30 秒更新':connection);
 }
 function show(x){
- if(x.dev!=='node_A1'||x.batch!==batch||!Number.isSafeInteger(x.ts)||x.ts<=last/1000||x.ts*1000>Date.now()+5000||Date.now()-x.ts*1000>90000)return;
+ if(x?.dev==='node_A1'&&x.batch===batch&&x.ts===null){unsynced=true;refresh();return}
+ if(x?.dev!=='node_A1'||x.batch!==batch||!Number.isSafeInteger(x.ts)||x.ts<=last/1000||x.ts*1000>Date.now()+5000||Date.now()-x.ts*1000>90000)return;
  if(![0,1].includes(x.pir)||!Number.isSafeInteger(x.pirCnt)||x.pirCnt<0)return;
- last=x.ts*1000;
+ unsynced=false;last=x.ts*1000;
+ put('wifi',Number.isFinite(x.rssi)&&x.rssi<0?String(x.rssi):'—');
+ put('ls',({OK:'照度 · lx',HIGH:'强光 · lx',ERROR:'传感器读取失败'})[x.lightStatus]||'照度 · lx');
  put('light',Number.isFinite(x.lux)&&x.lux>=0?x.lux.toFixed(1):'读取失败');
  put('pir',x.pir?'检测到活动':'未触发');
  put('count','开机累计 '+x.pirCnt+' 次');
  const ok=x.calibrated===true&&Number.isFinite(x.soil)&&x.soil>=0&&x.soil<=100;
- put('soil',ok?x.soil+'%':'—');put('cal',ok?'相对湿度':x.calibrated?'读数异常':'尚未标定');
+ put('soil',ok?x.soil+'%':'—');put('cal',x.soilStatus==='ERROR'?'读数异常':ok?({DRY:'偏干',WET:'偏湿',OK:'正常'})[x.soilStatus]||'已标定':'尚未标定');
  put('stamp','采集时间 · '+new Date(last).toLocaleString('zh-CN'));refresh();
 }
 function statusText(s){connection=s;refresh()}
@@ -51,3 +58,5 @@ else{
  setInterval(refresh,1000);
 }
 </script></html>
+
+
