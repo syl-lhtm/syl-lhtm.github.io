@@ -1,388 +1,53 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🍃 茶叶溯源 · Tea Trace</title>
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>茶园实时监测</title>
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-
-  :root {
-    --green-900: #1b3a2d;
-    --green-700: #2e6b4f;
-    --green-500: #4caf7d;
-    --green-300: #a5d6b8;
-    --green-050: #eef7f1;
-    --gold: #c9a227;
-    --card-bg: #ffffff;
-    --text-main: #22332a;
-    --text-sub: #6b7d72;
-    --shadow: 0 8px 24px rgba(27, 58, 45, 0.08);
-    --radius: 18px;
-  }
-
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-                 "Microsoft YaHei", sans-serif;
-    background: linear-gradient(160deg, #eef7f1 0%, #e3f0e8 40%, #d9ebdf 100%);
-    color: var(--text-main);
-    min-height: 100vh;
-    padding: 24px 16px 48px;
-  }
-
-  .wrap { max-width: 960px; margin: 0 auto; }
-
-  /* ===== 顶部标题 ===== */
-  header {
-    text-align: center;
-    margin-bottom: 28px;
-  }
-  header .leaf { font-size: 46px; line-height: 1; }
-  header h1 {
-    font-size: 26px;
-    color: var(--green-900);
-    margin: 8px 0 4px;
-    letter-spacing: 1px;
-  }
-  header p { color: var(--text-sub); font-size: 14px; }
-
-  /* ===== 批次信息条 ===== */
-  .batch-bar {
-    background: linear-gradient(90deg, var(--green-700), var(--green-500));
-    color: #fff;
-    border-radius: var(--radius);
-    padding: 16px 22px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 24px;
-    align-items: center;
-    box-shadow: var(--shadow);
-    margin-bottom: 22px;
-  }
-  .batch-bar .item { font-size: 14px; opacity: 0.95; }
-  .batch-bar .item b { font-size: 15px; font-weight: 600; }
-  .batch-bar .badge {
-    background: rgba(255,255,255,0.2);
-    padding: 3px 10px;
-    border-radius: 20px;
-    font-size: 12px;
-  }
-
-  /* ===== 卡片网格 ===== */
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-    gap: 18px;
-    margin-bottom: 22px;
-  }
-  .card {
-    background: var(--card-bg);
-    border-radius: var(--radius);
-    padding: 22px;
-    box-shadow: var(--shadow);
-    position: relative;
-    overflow: hidden;
-    transition: transform .2s ease;
-  }
-  .card:hover { transform: translateY(-3px); }
-  .card .icon { font-size: 34px; }
-  .card .title { font-size: 15px; color: var(--text-sub); margin: 6px 0 12px; }
-  .card .value {
-    font-size: 34px;
-    font-weight: 700;
-    color: var(--green-900);
-    line-height: 1;
-  }
-  .card .value .unit { font-size: 15px; font-weight: 500; color: var(--text-sub); }
-  .card .desc { font-size: 13px; color: var(--text-sub); margin-top: 10px; }
-  .card .bar-wrap {
-    height: 8px;
-    background: var(--green-050);
-    border-radius: 6px;
-    margin-top: 14px;
-    overflow: hidden;
-  }
-  .card .bar-fill {
-    height: 100%;
-    border-radius: 6px;
-    background: linear-gradient(90deg, var(--green-500), var(--green-300));
-    transition: width 1s ease;
-  }
-  .card .top-line {
-    position: absolute; top: 0; left: 0; right: 0; height: 4px;
-  }
-  .card.light .top-line { background: linear-gradient(90deg,#f6d365,#fda085); }
-  .card.soil  .top-line { background: linear-gradient(90deg,#43e97b,#38f9d7); }
-  .card.pir   .top-line { background: linear-gradient(90deg,#667eea,#764ba2); }
-  .card.signal .top-line { background: linear-gradient(90deg,#4facfe,#00f2fe); }
-
-  /* PIR 状态点 */
-  .pir-state {
-    display: inline-block;
-    padding: 4px 12px;
-    border-radius: 20px;
-    font-size: 13px;
-    font-weight: 600;
-    margin-top: 10px;
-  }
-  .pir-on  { background: #ffe0e0; color: #d23b3b; }
-  .pir-off { background: var(--green-050); color: var(--green-700); }
-
-  /* ===== 时间线 / 原始参数 ===== */
-  .panel {
-    background: var(--card-bg);
-    border-radius: var(--radius);
-    padding: 20px 22px;
-    box-shadow: var(--shadow);
-    margin-bottom: 22px;
-  }
-  .panel h3 { font-size: 16px; color: var(--green-900); margin-bottom: 14px; }
-  .kv {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-    gap: 10px;
-  }
-  .kv .cell {
-    background: var(--green-050);
-    border-radius: 10px;
-    padding: 10px 12px;
-  }
-  .kv .cell .k { font-size: 12px; color: var(--text-sub); }
-  .kv .cell .v { font-size: 15px; font-weight: 600; color: var(--green-900); word-break: break-all; }
-
-  /* 溯源链 */
-  .chain {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    font-size: 13px;
-  }
-  .chain .node {
-    background: var(--green-050);
-    color: var(--green-700);
-    padding: 6px 12px;
-    border-radius: 8px;
-    font-weight: 600;
-  }
-  .chain .arrow { color: var(--green-300); font-weight: 700; }
-
-  footer { text-align: center; color: var(--text-sub); font-size: 12px; margin-top: 30px; }
-
-  .no-data {
-    text-align: center;
-    color: var(--text-sub);
-    padding: 40px 20px;
-    background: var(--card-bg);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
-  }
+body{max-width:850px;margin:auto;background:#f3f6ef;color:#174735;padding:5%;font:16px/1.75 "Microsoft YaHei",sans-serif}
+header,article{padding:24px;border-radius:20px;background:white;margin-bottom:15px}
+header{background:linear-gradient(125deg,#103d34,#347653);color:white}
+h1{margin:8px 0}b{display:block;font-size:28px}small,footer{color:#567267}
+section{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 </style>
-</head>
-<body>
-<div class="wrap">
-
-  <header>
-    <div class="leaf">🍃</div>
-    <h1>茶叶溯源 · Tea Trace</h1>
-    <p>物联网种植环境实时监控</p>
-  </header>
-
-  <!-- 无数据提示 -->
-  <div id="noData" class="no-data" style="display:none;">
-    <div style="font-size:40px;">🌱</div>
-    <p style="margin-top:12px;">暂无溯源数据</p>
-    <p style="font-size:12px;margin-top:6px;">请在设备上报的带参数 URL 下访问本页面</p>
-  </div>
-
-  <!-- 主体内容 -->
-  <div id="main" style="display:none;">
-
-    <!-- 批次信息 -->
-    <div class="batch-bar">
-      <div class="item">📦 批次：<b id="b_batch">-</b></div>
-      <div class="item">🔖 设备：<b id="b_dev">-</b></div>
-      <div class="item">🕒 时间：<b id="b_time">-</b></div>
-      <div class="item badge" id="b_online">● 在线</div>
-    </div>
-
-    <!-- 四张数据卡片 -->
-    <div class="grid">
-
-      <!-- 光照 -->
-      <div class="card light">
-        <div class="top-line"></div>
-        <div class="icon">☀️</div>
-        <div class="title">光照强度</div>
-        <div class="value"><span id="v_lux">-</span><span class="unit"> lux</span></div>
-        <div class="bar-wrap"><div class="bar-fill" id="bar_lux" style="width:0"></div></div>
-        <div class="desc" id="d_lux">-</div>
-      </div>
-
-      <!-- 土壤湿度 -->
-      <div class="card soil">
-        <div class="top-line"></div>
-        <div class="icon">💧</div>
-        <div class="title">土壤湿度</div>
-        <div class="value"><span id="v_soil">-</span><span class="unit" id="u_soil"> (ADC)</span></div>
-        <div class="bar-wrap"><div class="bar-fill" id="bar_soil" style="width:0"></div></div>
-        <div class="desc" id="d_soil">-</div>
-      </div>
-
-      <!-- PIR 触发 -->
-      <div class="card pir">
-        <div class="top-line"></div>
-        <div class="icon">🧍</div>
-        <div class="title">人体感应 (PIR)</div>
-        <div class="value"><span id="v_pir">-</span><span class="unit"> 次</span></div>
-        <div class="desc">累计触发次数</div>
-        <div><span id="pir_state" class="pir-state pir-off">当前：无人体</span></div>
-      </div>
-
-      <!-- WiFi 信号 -->
-      <div class="card signal">
-        <div class="top-line"></div>
-        <div class="icon">📶</div>
-        <div class="title">WiFi 信号</div>
-        <div class="value"><span id="v_rssi">-</span><span class="unit"> dBm</span></div>
-        <div class="bar-wrap"><div class="bar-fill" id="bar_rssi" style="width:0"></div></div>
-        <div class="desc" id="d_rssi">-</div>
-      </div>
-
-    </div>
-
-    <!-- 溯源链 -->
-    <div class="panel">
-      <h3>🔗 溯源链路</h3>
-      <div class="chain">
-        <span class="node">🌱 种植</span>
-        <span class="arrow">→</span>
-        <span class="node">📡 采集</span>
-        <span class="arrow">→</span>
-        <span class="node">☁️ 上报</span>
-        <span class="arrow">→</span>
-        <span class="node">📋 溯源</span>
-      </div>
-    </div>
-
-    <!-- 原始参数 -->
-    <div class="panel">
-      <h3>📊 原始数据</h3>
-      <div class="kv" id="rawkv"></div>
-    </div>
-
-  </div>
-
-  <footer>🍃 Tea Trace System · ESP32 + BH1750 + PIR + Soil Sensor</footer>
-</div>
-
+<header>茶叶溯源 · 环境监测<h1 id="batch"></h1>设备 node_A1</header>
+<p id="state">正在连接数据服务…</p>
+<section>
+<article>光照强度<b id="light">—</b><small>勒克斯 lx</small></article>
+<article>人员活动<b id="pir">—</b><small id="count">开机累计次数</small></article>
+<article>土壤相对湿度<b id="soil">—</b><small id="cal">等待数据</small></article>
+</section>
+<footer id="stamp">尚无采集时间</footer>
+<footer>公共测试数据源 · 未验证设备签名</footer>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js"></script>
 <script>
-function qs(name) {
-  return new URLSearchParams(window.location.search).get(name);
+const q=new URLSearchParams(location.search), batch=q.get('batch')||'TEA-20260405-01';
+const put=(k,v)=>document.getElementById(k).textContent=v;
+put('batch',batch);
+let last=0,connection='等待设备上报';
+function refresh(){
+ const age=Date.now()-last;
+ put('state',!last?connection:age>90000?'数据已过期 · 显示上次读数':connection==='等待设备上报'?'已收到数据 · 约每 30 秒更新':connection);
 }
-
-function describeLux(v) {
-  if (v < 0)  return '传感器异常';
-  if (v < 10) return '很暗 · 近似夜间';
-  if (v < 100) return '偏暗 · 室内/阴天';
-  if (v < 1000) return '适中 · 散射光照';
-  if (v < 10000) return '明亮 · 晴天室内';
-  return '强光 · 直射日光';
+function show(x){
+ if(x.dev!=='node_A1'||x.batch!==batch||!Number.isSafeInteger(x.ts)||x.ts<=last/1000||x.ts*1000>Date.now()+5000||Date.now()-x.ts*1000>90000)return;
+ if(![0,1].includes(x.pir)||!Number.isSafeInteger(x.pirCnt)||x.pirCnt<0)return;
+ last=x.ts*1000;
+ put('light',Number.isFinite(x.lux)&&x.lux>=0?x.lux.toFixed(1):'读取失败');
+ put('pir',x.pir?'检测到活动':'未触发');
+ put('count','开机累计 '+x.pirCnt+' 次');
+ const ok=x.calibrated===true&&Number.isFinite(x.soil)&&x.soil>=0&&x.soil<=100;
+ put('soil',ok?x.soil+'%':'—');put('cal',ok?'相对湿度':x.calibrated?'读数异常':'尚未标定');
+ put('stamp','采集时间 · '+new Date(last).toLocaleString('zh-CN'));refresh();
 }
-
-function describeSoil(v) {
-  // ADC 0~4095，仅作相对参考
-  if (v <= 0)  return '读数为 0 · 检查传感器接线/供电';
-  if (v < 800) return '偏干 · 需浇水';
-  if (v < 2000) return '较湿润 · 状态良好';
-  if (v < 3200) return '湿润 · 水分充足';
-  return '过湿 · 注意排水';
+function statusText(s){connection=s;refresh()}
+if((q.get('dev')||'node_A1')!=='node_A1')statusText('没有此设备的数据');
+else if(!window.mqtt)statusText('数据组件加载失败');
+else{
+ const c=mqtt.connect('wss://test.mosquitto.org:8081/mqtt',{reconnectPeriod:5000,connectTimeout:12000});
+ c.on('connect',()=>c.subscribe('/tea/trace/node_A1/update',(e,g)=>statusText(e||g?.[0]?.qos===128?'订阅失败':'等待设备上报')));
+ c.on('message',(t,m)=>{try{show(JSON.parse(m.toString()))}catch{}});
+ c.on('close',()=>statusText('连接中断 · 正在重连'));
+ c.on('error',()=>statusText('暂时无法连接数据服务'));
+ setInterval(refresh,1000);
 }
-
-function describeRssi(v) {
-  if (v >= -60) return '信号优秀';
-  if (v >= -70) return '信号良好';
-  if (v >= -80) return '信号偏弱';
-  return '信号差 · 易断连';
-}
-
-function fmtTime(ts) {
-  if (!ts || ts < 100000) return '设备启动中';
-  // 若是秒级时间戳
-  const d = new Date(ts < 1e12 ? ts * 1000 : ts);
-  if (isNaN(d.getTime())) return String(ts);
-  const p = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-}
-
-function init() {
-  const batch  = qs('batch');
-  const dev    = qs('dev');
-  const lux    = qs('lux');
-  const soil   = qs('soil');
-  const pirCnt = qs('pirCnt');
-  const pir    = qs('pir');
-  const rssi   = qs('rssi');
-  const ts     = qs('ts');
-
-  // 完全没有溯源参数 → 显示提示
-  if (batch === null && dev === null && lux === null) {
-    document.getElementById('noData').style.display = 'block';
-    return;
-  }
-  document.getElementById('main').style.display = 'block';
-
-  // 批次条
-  document.getElementById('b_batch').textContent = batch || '-';
-  document.getElementById('b_dev').textContent   = dev || '-';
-  document.getElementById('b_time').textContent  = fmtTime(Number(ts));
-
-  // 光照
-  if (lux !== null) {
-    const l = Number(lux);
-    document.getElementById('v_lux').textContent = l;
-    document.getElementById('bar_lux').style.width = Math.min(100, Math.max(0, l/10000*100)) + '%';
-    document.getElementById('d_lux').textContent = describeLux(l);
-  }
-  // 土壤
-  if (soil !== null) {
-    const s = Number(soil);
-    document.getElementById('v_soil').textContent = s;
-    document.getElementById('bar_soil').style.width = Math.min(100, Math.max(0, s/4095*100)) + '%';
-    document.getElementById('d_soil').textContent = describeSoil(s);
-  }
-  // PIR
-  if (pirCnt !== null) {
-    document.getElementById('v_pir').textContent = pirCnt;
-  }
-  const ps = document.getElementById('pir_state');
-  if (pir === '1') { ps.textContent = '当前：检测到人体'; ps.className = 'pir-state pir-on'; }
-  else             { ps.textContent = '当前：无人体';     ps.className = 'pir-state pir-off'; }
-
-  // RSSI
-  if (rssi !== null) {
-    const r = Number(rssi);
-    document.getElementById('v_rssi').textContent = r;
-    const pct = Math.min(100, Math.max(0, (r + 100) / 70 * 100)); // -100~-30 → 0~100
-    document.getElementById('bar_rssi').style.width = pct + '%';
-    document.getElementById('d_rssi').textContent = describeRssi(r);
-    const badge = document.getElementById('b_online');
-    if (r < -85) { badge.textContent = '● 信号弱'; badge.style.background = 'rgba(255,180,180,0.3)'; }
-  }
-
-  // 原始参数表
-  const kv = document.getElementById('rawkv');
-  const all = { batch, dev, lux, soil, pirCnt, pir, rssi, ts };
-  Object.keys(all).forEach(k => {
-    if (all[k] === null) return;
-    const cell = document.createElement('div');
-    cell.className = 'cell';
-    cell.innerHTML = `<div class="k">${k}</div><div class="v">${all[k]}</div>`;
-    kv.appendChild(cell);
-  });
-}
-
-init();
-</script>
-</body>
-</html>
+</script></html>
