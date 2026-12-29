@@ -122,8 +122,8 @@ function showTip(type){
   if(type==='nobroker'){
     t.innerHTML='<h4>⚠️ 连不上 Broker（已重试多次）</h4>'+
       '页面已连接但订阅/连接失败，常见原因：'+
-      '<ul><li><b>公共 Broker 的 WSS(8081) 国内经常不稳定</b>——这是 test.mosquitto.org 的通病，多刷几次或换时段</li>'+
-      '<li>WS_URL 端口写错：wss 用 <code>8081</code>，不是 8080</li>'+
+      '<ul><li><b>公共 Broker 的 WSS(8085) 国内经常不稳定</b>——这是 test.mosquitto.org 的通病，多刷几次或换时段</li>'+
+      '<li>WS_URL 端口写错：wss 用 <code>8085</code>，不是 8080</li>'+
       '<li>若自建 EMQX：需已配置 SSL 证书 + WSS 监听器</li></ul>';
     return;
   }
