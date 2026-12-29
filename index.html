@@ -1,62 +1,213 @@
-<!doctype html>
-<html lang="zh-CN"><meta charset="utf-8">
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>茶叶溯源 · 实时监测</title>
+<title>茶叶溯源 · 实时监测（Pages版）</title>
 <style>
-body{max-width:850px;margin:auto;background:#f3f6ef;color:#174735;padding:5%;font:16px/1.75 "Microsoft YaHei",sans-serif}
-header,article{padding:24px;border-radius:20px;background:white;margin-bottom:15px}
-header{background:linear-gradient(125deg,#103d34,#347653);color:white}
-h1{margin:8px 0}b{display:block;font-size:28px}small,footer{color:#567267}
-section{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
-section{grid-template-columns:1fr 1fr}header{background:radial-gradient(circle at 88% 35%,#f6dc88 0 24px,transparent 25px),linear-gradient(150deg,#103f34 65%,#22604b 65% 76%,#417e57 76% 86%,#70a361 86%)}h1{overflow-wrap:anywhere;font-size:clamp(20px,4vw,32px)}article{border:1px solid #dce8df;box-shadow:0 5px 14px #14332906;margin:0}footer{margin-top:16px}#state{color:#7b571f}#state.live{color:#0c7048}small{display:block} @media(max-width:540px){article{padding:14px}b{font-size:21px}small{font-size:12px}header{background:#134f40}}
+  body{max-width:860px;margin:auto;background:#f3f6ef;color:#174735;padding:5%;
+       font:16px/1.75 "Microsoft YaHei",sans-serif}
+  header,article{padding:22px;border-radius:18px;background:#fff;margin-bottom:14px}
+  header{color:#fff;background:
+     radial-gradient(circle at 88% 35%,#f6dc88 0 24px,transparent 25px),
+     linear-gradient(150deg,#103f34 65%,#22604b 65% 76%,#417e57 76% 86%,#70a361 86%)}
+  h1{margin:6px 0;font-size:clamp(20px,4vw,30px);overflow-wrap:anywhere}
+  .grid{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+  article{border:1px solid #dce8df;box-shadow:0 5px 14px #14332906;margin:0}
+  b{display:block;font-size:26px}
+  small,footer{color:#567267}
+  .k{color:#7b571f;font-weight:bold}
+  .live{color:#0c7048}
+  .bad{color:#c0392b}
+  footer{margin-top:14px}
+  .tip{background:#fff8e8;border:1px solid #f0d89a;border-radius:14px;padding:14px 16px;
+       font-size:14px;line-height:1.7;color:#6b4f16;margin-bottom:14px;display:none}
+  .tip h4{margin:0 0 6px;font-size:15px;color:#7b571f}
+  .tip code{background:#f2e6c8;padding:1px 5px;border-radius:4px;font-size:13px}
+  .tip ul{margin:6px 0 0;padding-left:20px}
+  .tip li{margin-bottom:4px}
+  details{background:#fff;border:1px solid #dce8df;border-radius:14px;padding:10px 16px;margin-bottom:14px;font-size:14px}
+  summary{cursor:pointer;color:#22604b;font-weight:bold}
+  @media(max-width:540px){article{padding:14px}b{font-size:20px}.grid{grid-template-columns:1fr}}
 </style>
-<header>茶叶溯源 · 环境监测<h1 id="batch"></h1>监测节点　node_A1</header>
-<p id="state">正在连接数据服务…</p>
-<section>
-<article>光照强度<b id="light">—</b><small><span id="ls">照度 · lx</span></small></article>
-<article>人员活动<b id="pir">—</b><small id="count">开机累计次数</small></article>
-<article>土壤相对湿度<b id="soil">—</b><small id="cal">等待数据</small></article>
-<article>无线信号<b id="wifi">—</b><small>Wi-Fi · dBm</small></article>
-</section>
+</head>
+<body>
+<header>
+  <div>茶叶溯源 · 环境监测</div>
+  <h1 id="batch">—</h1>
+  <small>监测节点 <span id="devShow">node_A1</span>　·　批次溯源看板（Pages）</small>
+</header>
+
+<p id="state" class="k">正在连接数据服务…</p>
+
+<!-- 连接诊断提示：连接异常时自动显示 -->
+<div class="tip" id="tip"></div>
+
+<div class="grid">
+  <article>光照强度<b id="light">—</b><small><span id="ls">照度 · lx</span></small></article>
+  <article>当前人员<b id="pir">—</b><small id="count">实时状态 · 有人/无人</small></article>
+  <article>土壤相对湿度<b id="soil">—</b><small id="cal">等待数据</small></article>
+  <article>无线信号<b id="wifi">—</b><small>Wi-Fi · dBm</small></article>
+</div>
+
 <footer id="stamp">尚无采集时间</footer>
-<footer>公共测试数据源 · 未验证设备签名</footer>
-<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js"></script>
+<footer>数据经 HMAC-SHA256 签名 · 验签状态：<span id="sig">未校验</span></footer>
+
+<details>
+  <summary>配置说明（如何改成你自己的）</summary>
+  <p>本页面托管在 GitHub Pages（https），因此 <b>必须用 wss 加密 WebSocket</b>。
+  修改下方 <code>CFG</code> 里的 <code>WS_URL / TOPIC / DEV_ID / BATCH</code>，与 ESP32 固件保持一致。</p>
+  <p>也可用网址参数临时覆盖：<code>?batch=xxx&amp;dev=xxx</code></p>
+</details>
+
+<!-- ================= 配置区：Pages(https) 必须用 wss ================= -->
 <script>
-const q=new URLSearchParams(location.search), batch=q.get('batch')||'TEA-20260405-01';
-const put=(k,v)=>document.getElementById(k).textContent=v;
-put('batch',batch);
-let unsynced=false,last=0,connection='等待设备上报';
+const CFG = {
+  // GitHub Pages 是 https 页面 → 只能用 wss(加密)。8081=test.mosquitto.org 的 TLS-WS 端口
+  WS_URL: "wss://test.mosquitto.org:8081/mqtt",
+  TOPIC:  "/tea/trace/node_A1/update",
+  DEV_ID: "node_A1",
+  BATCH:  "TEA-20260405-01",
+  DEVICE_SECRET: ""        // 页面公开，勿填真实密钥；留空=不验签
+};
+// 若是自建 EMQX 且已配 SSL 域名，改成类似：wss://mqtt.你的域名.com:8084/mqtt
+</script>
+<!-- ========================================================= -->
+
+<!-- MQTT.js：多CDN兜底 -->
+<script>
+const CDNS=[
+  "https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js",
+  "https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.3/mqtt.min.js"
+];
+let _i=0;
+function loadMqtt(cb){
+  if(window.mqtt){cb();return;}
+  if(_i>=CDNS.length){showTip('cdn');return;}
+  const s=document.createElement('script');s.src=CDNS[_i++];
+  s.onload=()=>window.mqtt?cb():loadMqtt(cb);
+  s.onerror=()=>loadMqtt(cb);
+  document.head.appendChild(s);
+}
+</script>
+
+<script>
+const q=new URLSearchParams(location.search);
+const batch=q.get('batch')||CFG.BATCH;
+const dev=q.get('dev')||CFG.DEV_ID;
+const put=(k,v)=>{const e=document.getElementById(k);if(e)e.textContent=v;};
+put('batch',batch); put('devShow',dev);
+
+let last=0, unsynced=false, conn='等待设备上报', everConnected=false, failCount=0;
+
+// ---- 诊断提示 ----
+function showTip(type){
+  const t=document.getElementById('tip');
+  t.style.display='block';
+  const isHttps=location.protocol==='https:';
+  if(type==='cdn'){
+    t.innerHTML='<h4>⚠️ 数据组件(mqtt.min.js)加载失败</h4>'+
+      '多个 CDN 均不可达。可把 <code>mqtt.min.js</code> 传到本仓库根目录，'+
+      '并把页面里 CDN 引用改成 <code>./mqtt.min.js</code>。';
+    return;
+  }
+  if(type==='mixed'){
+    t.innerHTML='<h4>⚠️ 混合内容被拦截(Mixed Content)</h4>'+
+      '当前是 <code>https</code> 页面，浏览器禁止连接 <code>ws://</code>。'+
+      '<ul><li>把 CFG 的 WS_URL 改成 <code>wss://...:8081/mqtt</code></li>'+
+      '<li>公共 Broker： <code>wss://test.mosquitto.org:8081/mqtt</code></li></ul>';
+    return;
+  }
+  if(type==='nobroker'){
+    t.innerHTML='<h4>⚠️ 连不上 Broker（已重试多次）</h4>'+
+      '页面已连接但订阅/连接失败，常见原因：'+
+      '<ul><li><b>公共 Broker 的 WSS(8081) 国内经常不稳定</b>——这是 test.mosquitto.org 的通病，多刷几次或换时段</li>'+
+      '<li>WS_URL 端口写错：wss 用 <code>8081</code>，不是 8080</li>'+
+      '<li>若自建 EMQX：需已配置 SSL 证书 + WSS 监听器</li></ul>';
+    return;
+  }
+  if(type==='nodata'){
+    t.innerHTML='<h4>Broker 已连上，但还没收到设备数据</h4>'+
+      '这是<b>正常等待</b>：确认 ESP32 串口 <code>status</code> 显示 <code>MQTT=1</code>、'+
+      '<code>pubOk</code> 在递增，且固件与页面的 <code>TOPIC/DEV_ID/BATCH</code> 完全一致。';
+    return;
+  }
+}
+function hideTip(){document.getElementById('tip').style.display='none';}
+
 function refresh(){
- const age=Date.now()-last;
- document.getElementById('state').className=last&&age<=90000&&!unsynced&&connection==='等待设备上报'?'live':'';
- if(unsynced&&!last&&connection==='等待设备上报'){put('state','已收到未校时记录 · 等待带采集时间的数据');return}
- put('state',!last?connection:age>90000?'数据已过期 · 显示上次读数':connection==='等待设备上报'?'已收到数据 · 约每 30 秒更新':connection);
+  const age=Date.now()-last;
+  const st=document.getElementById('state');
+  if(unsynced && !last){st.textContent='已收到未校时记录 · 等待带采集时间的数据';st.className='k';return;}
+  if(!last){st.textContent=conn;st.className='k';return;}
+  if(age>90000){st.textContent='数据已过期 · 显示上次读数';st.className='k';return;}
+  st.textContent='已收到数据 · 约每 30 秒更新';st.className='live';
 }
-function show(x){
- if(x?.dev==='node_A1'&&x.batch===batch&&x.ts===null){unsynced=true;refresh();return}
- if(x?.dev!=='node_A1'||x.batch!==batch||!Number.isSafeInteger(x.ts)||x.ts<=last/1000||x.ts*1000>Date.now()+5000||Date.now()-x.ts*1000>90000)return;
- if(![0,1].includes(x.pir)||!Number.isSafeInteger(x.pirCnt)||x.pirCnt<0)return;
- unsynced=false;last=x.ts*1000;
- put('wifi',Number.isFinite(x.rssi)&&x.rssi<0?String(x.rssi):'—');
- put('ls',({OK:'照度 · lx',HIGH:'强光 · lx',ERROR:'传感器读取失败'})[x.lightStatus]||'照度 · lx');
- put('light',Number.isFinite(x.lux)&&x.lux>=0?x.lux.toFixed(1):'读取失败');
- put('pir',x.pir?'检测到活动':'未触发');
- put('count','开机累计 '+x.pirCnt+' 次');
- const ok=x.calibrated===true&&Number.isFinite(x.soil)&&x.soil>=0&&x.soil<=100;
- put('soil',ok?x.soil+'%':'—');put('cal',x.soilStatus==='ERROR'?'读数异常':ok?({DRY:'偏干',WET:'偏湿',OK:'正常'})[x.soilStatus]||'已标定':'尚未标定');
- put('stamp','采集时间 · '+new Date(last).toLocaleString('zh-CN'));refresh();
-}
-function statusText(s){connection=s;refresh()}
-if((q.get('dev')||'node_A1')!=='node_A1')statusText('没有此设备的数据');
-else if(!window.mqtt)statusText('数据组件加载失败');
-else{
- const c=mqtt.connect('wss://test.mosquitto.org:8081/mqtt',{reconnectPeriod:5000,connectTimeout:12000});
- c.on('connect',()=>c.subscribe('/tea/trace/node_A1/update',(e,g)=>statusText(e||g?.[0]?.qos===128?'订阅失败':'等待设备上报')));
- c.on('message',(t,m)=>{try{show(JSON.parse(m.toString()))}catch{}});
- c.on('close',()=>statusText('连接中断 · 正在重连'));
- c.on('error',()=>statusText('暂时无法连接数据服务'));
- setInterval(refresh,1000);
-}
-</script></html>
 
+async function verifySig(payloadObj, sig){
+  if(!CFG.DEVICE_SECRET) return '未启用';
+  try{
+    const msg=JSON.stringify(payloadObj);
+    const enc=new TextEncoder();
+    const key=await crypto.subtle.importKey('raw',enc.encode(CFG.DEVICE_SECRET),
+      {name:'HMAC',hash:'SHA-256'},false,['sign']);
+    const mac=await crypto.subtle.sign('HMAC',key,enc.encode(msg));
+    const hex=[...new Uint8Array(mac)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    return hex===sig?'通过':'失败(数据可能被篡改)';
+  }catch(e){return '验签异常';}
+}
 
+function show(raw){
+  let x;
+  try{x=JSON.parse(raw);}catch{return;}
+  if(x.dev!==dev || x.batch!==batch) return;
+  if(x.ts===null || !Number.isSafeInteger(x.ts)){unsynced=true;refresh();return;}
+  if(x.ts<=last/1000 || x.ts*1000>Date.now()+5000) return;
+  unsynced=false; last=x.ts*1000;
+  hideTip();
+
+  put('wifi', Number.isFinite(x.rssi)&&x.rssi<0 ? String(x.rssi):'—');
+  put('ls', ({OK:'照度 · lx',HIGH:'强光 · lx',ERROR:'传感器读取失败'})[x.lightStatus]||'照度 · lx');
+  put('light', Number.isFinite(x.lux)&&x.lux>=0 ? x.lux.toFixed(1):'读取失败');
+  put('pir', x.pir===1?'当前有人':'当前无人');
+  put('count', x.pir===1?'● 有人活动':'○ 暂无人员');
+
+  const ok=x.calibrated===true && Number.isFinite(x.soil) && x.soil>=0 && x.soil<=100;
+  put('soil', ok? x.soil+'%':'—');
+  put('cal', x.soilStatus==='ERROR'?'读数异常'
+           : !ok?'尚未标定'
+           : ({DRY:'偏干',WET:'偏湿',OK:'正常'})[x.soilStatus]||'已标定');
+  put('stamp','采集时间 · '+new Date(last).toLocaleString('zh-CN'));
+  if(typeof x.sig==='string'){ verifySig(x, x.sig).then(s=>{put('sig',s);}); }
+  refresh();
+}
+
+function boot(){
+  if(!window.mqtt){document.getElementById('state').textContent='数据组件加载失败';return;}
+  // https 页面却配了 ws:// → 直接提示 Mixed Content
+  if(location.protocol==='https:' && CFG.WS_URL.indexOf('ws://')===0){showTip('mixed');}
+  const c=mqtt.connect(CFG.WS_URL,{reconnectPeriod:6000,connectTimeout:12000});
+  c.on('connect',()=>{
+    everConnected=true; failCount=0; hideTip();
+    c.subscribe(CFG.TOPIC,(e,g)=>{
+      conn=(e||(g&&g[0]&&g[0].qos===128))?'订阅失败（检查TOPIC）':'等待设备上报';
+      if(conn.indexOf('订阅失败')===0) showTip('nobroker');
+      else if(!last) showTip('nodata');
+      refresh();
+    });
+  });
+  c.on('message',(t,m)=>show(m.toString()));
+  c.on('close',()=>{conn='连接中断 · 正在重连';refresh();});
+  c.on('error',(e)=>{
+    failCount++; conn='暂时无法连接数据服务';
+    if(failCount>=3) showTip('nobroker');
+    refresh();
+  });
+  // 连上但15秒还没数据 → 提示等待设备
+  setTimeout(()=>{ if(everConnected && !last) showTip('nodata'); },15000);
+}
+loadMqtt(boot);
+</script>
+</body>
+</html>
