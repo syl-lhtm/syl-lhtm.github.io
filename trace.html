@@ -118,7 +118,7 @@ load(()=>{
   let got=false;
   c.on('connect',()=>c.subscribe(CFG.TOPIC,(e)=>{ if(e) note('订阅失败，检查 TOPIC 是否与固件一致'); }));
   c.on('message',(t,m)=>{got=true;try{render(JSON.parse(m.toString()));}catch{}});
-  c.on('error',()=>{ if(!got) note('暂时无法连接数据服务：公共Broker的WSS(8081)国内常不稳定，请稍后重试或改用自建EMQX。'); put('ts','无法连接数据服务'); });
+  c.on('error',()=>{ if(!got) note('暂时无法连接数据服务：公共Broker的WSS(8084)国内常不稳定，请稍后重试或改用自建EMQX。'); put('ts','无法连接数据服务'); });
 });
 </script>
 </body>
