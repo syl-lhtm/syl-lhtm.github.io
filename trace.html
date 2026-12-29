@@ -60,8 +60,8 @@
 <script>
 const CFG={
   // Pages(https) 必须用 wss。公共Broker TLS-WS = 8084
-  WS_URL:"wss://test.mosquitto.org:8084/mqtt",
-  TOPIC:"/tea/trace/node_A1/update",
+  WS_URL: "wss://broker-cn.emqx.io:8084/mqtt",   // ← 必须是这个
+  TOPIC:  "/tea/trace/syl-lhtm/node_A1/update",
   DEVICE_SECRET:""        // 页面公开，勿填真实密钥
 };
 const q=new URLSearchParams(location.search);
