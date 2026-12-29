@@ -64,8 +64,8 @@
 <script>
 const CFG = {
   // GitHub Pages 是 https 页面 → 只能用 wss(加密)。8081=test.mosquitto.org 的 TLS-WS 端口
-  WS_URL: "wss://test.mosquitto.org:8084/mqtt",
-  TOPIC:  "/tea/trace/node_A1/update",
+   WS_URL: "wss://broker-cn.emqx.io:8084/mqtt",  
+  TOPIC:  "/tea/trace/syl-lhtm/node_A1/update",
   DEV_ID: "node_A1",
   BATCH:  "TEA-20260405-01",
   DEVICE_SECRET: ""        // 页面公开，勿填真实密钥；留空=不验签
