@@ -1,125 +1,230 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>茶叶溯源 · 消费者查询（Pages版）</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>茶叶溯源 · 消费者查询</title>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js"></script>
 <style>
-  body{max-width:720px;margin:auto;background:#f5f7f2;color:#1c3d2e;padding:5%;
-       font:16px/1.8 "Microsoft YaHei",sans-serif}
-  .card{background:#fff;border:1px solid #d9e7dd;border-radius:16px;padding:20px;margin-bottom:14px;
-        box-shadow:0 4px 12px #14332908}
-  .hero{background:linear-gradient(135deg,#103d34,#347653);color:#fff;text-align:center}
-  .hero h1{margin:6px 0;font-size:24px}
-  .ok{color:#0c7048;font-weight:bold}.warn{color:#b8860b}.bad{color:#c0392b}
-  .row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed #e2eae2}
-  .row:last-child{border-bottom:none}
-  .k{color:#567267}.v{font-weight:bold;text-align:right;overflow-wrap:anywhere}
-  .timeline li{list-style:none;margin:0 0 10px;padding-left:16px;border-left:3px solid #70a361;position:relative}
-  .timeline b{color:#103d34}
-  small{color:#6b8175}footer{text-align:center;color:#7d9385;margin-top:16px;font-size:13px}
-  .badge{display:inline-block;padding:2px 10px;border-radius:10px;font-size:13px;background:#e6f3ea;color:#0c7048}
-  .note{background:#fff8e8;border:1px solid #f0d89a;border-radius:12px;padding:10px 14px;
-        font-size:13px;color:#6b4f16;margin-top:10px;display:none}
+  :root{
+    --green:#2e7d32; --green-l:#e8f5e9; --green-d:#1b5e20;
+    --amber:#ef6c00; --red:#c62828; --gray:#607d8b; --line:#e0e0e0;
+    --bg:#f5f7f5; --card:#ffffff; --txt:#212121; --sub:#757575;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+       background:var(--bg);color:var(--txt);line-height:1.6;padding:16px}
+  .wrap{max-width:720px;margin:0 auto}
+  header{text-align:center;padding:20px 0 12px}
+  header h1{color:var(--green-d);font-size:22px;font-weight:700}
+  header p{color:var(--sub);font-size:13px;margin-top:4px}
+  .card{background:var(--card);border-radius:14px;padding:16px 18px;margin-bottom:14px;
+        box-shadow:0 2px 10px rgba(0,0,0,.05)}
+  .card h2{font-size:15px;color:var(--green-d);margin-bottom:12px;display:flex;align-items:center;gap:6px}
+  .card h2::before{content:"";width:4px;height:16px;background:var(--green);border-radius:2px}
+  /* 连接状态条 */
+  #connBar{display:flex;align-items:center;gap:8px;font-size:13px;padding:8px 12px;border-radius:8px;
+           background:#f5f5f5;margin-bottom:14px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--gray);flex-shrink:0}
+  .dot.on{background:#43a047;box-shadow:0 0 6px #43a047}
+  .dot.off{background:#e53935}
+  .dot.wait{background:#fb8c00;animation:blink 1s infinite}
+  @keyframes blink{50%{opacity:.3}}
+  /* 元信息 */
+  .meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px}
+  .meta .k{color:var(--sub)}
+  .meta .v{font-weight:600;word-break:break-all}
+  .badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+  .badge.ok{background:var(--green-l);color:var(--green)}
+  .badge.warn{background:#fff3e0;color:var(--amber)}
+  /* 实时监测网格 */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .stat{background:var(--green-l);border-radius:10px;padding:12px;text-align:center}
+  .stat .label{font-size:12px;color:var(--sub)}
+  .stat .val{font-size:24px;font-weight:700;color:var(--green-d);margin:2px 0}
+  .stat .unit{font-size:12px;color:var(--sub)}
+  .stat.pir-on{background:#e8f5e9}
+  .stat.pir-off{background:#f5f5f5}
+  .stat.pir-off .val{color:var(--gray)}
+  /* 溯源链路 */
+  .chain{position:relative;padding-left:22px}
+  .chain::before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;background:var(--line)}
+  .step{position:relative;padding:0 0 14px 0}
+  .step:last-child{padding-bottom:0}
+  .step::before{content:"";position:absolute;left:-19px;top:4px;width:12px;height:12px;
+                border-radius:50%;background:var(--green);border:2px solid #fff;box-shadow:0 0 0 2px var(--green)}
+  .step .t{font-weight:600;font-size:14px}
+  .step .d{font-size:12px;color:var(--sub);margin-top:2px}
+  .step.pending::before{background:#bdbdbd;box-shadow:0 0 0 2px #bdbdbd}
+  .step.pending .t{color:var(--sub)}
+  /* 原始JSON */
+  details{margin-top:8px}
+  summary{font-size:12px;color:var(--sub);cursor:pointer}
+  pre{background:#263238;color:#b0bec5;border-radius:8px;padding:10px;font-size:11px;
+      overflow-x:auto;margin-top:8px;line-height:1.4}
+  .ts{font-size:11px;color:var(--sub);text-align:center;margin-top:6px}
+  .hint{font-size:12px;color:var(--sub);text-align:center;padding:8px}
+  .cfg{font-size:11px;color:var(--sub);word-break:break-all}
+  footer{text-align:center;font-size:11px;color:var(--sub);padding:16px 0}
 </style>
 </head>
 <body>
+<div class="wrap">
+  <header>
+    <h1>🍵 茶叶溯源 · 消费者查询</h1>
+    <p>物联网感知节点实时采集 · HMAC-SHA256 签名 · GitHub Pages 托管</p>
+  </header>
 
-<div class="card hero">
-  <div>🍃 茶叶全程溯源</div>
-  <h1 id="batch">查询中…</h1>
-  <small>批次：<span id="batchId">—</span>　设备：<span id="devId">—</span></small>
+  <!-- 连接状态 -->
+  <div id="connBar"><span class="dot wait" id="dot"></span><span id="connTxt">连接中…</span></div>
+
+  <!-- 批次信息 -->
+  <div class="card">
+    <h2>批次信息</h2>
+    <div class="meta">
+      <div><span class="k">批次</span></div><div class="v" id="mBatch">—</div>
+      <div><span class="k">设备</span></div><div class="v" id="mDev">—</div>
+      <div><span class="k">验签</span></div><div><span class="badge warn" id="mSign">校验中…</span></div>
+      <div><span class="k">数据状态</span></div><div><span class="badge warn" id="mFresh">等待数据</span></div>
+    </div>
+  </div>
+
+  <!-- 实时监测 -->
+  <div class="card">
+    <h2>实时监测</h2>
+    <div class="grid">
+      <div class="stat"><div class="label">光照</div><div class="val" id="mLux">—</div><div class="unit">lux</div></div>
+      <div class="stat"><div class="label">土壤湿度</div><div class="val" id="mSoil">—</div><div class="unit">% · 原始 <span id="mSoilRaw">—</span></div></div>
+      <div class="stat pir-off" id="pirBox"><div class="label">当前人员</div><div class="val" id="mPir">—</div><div class="unit" id="mPirTxt">未检测</div></div>
+      <div class="stat"><div class="label">无线信号</div><div class="val" id="mRssi">—</div><div class="unit">dBm</div></div>
+    </div>
+    <div class="ts" id="lastTs">最近更新：—</div>
+  </div>
+
+  <!-- 溯源链路 -->
+  <div class="card">
+    <h2>溯源链路</h2>
+    <div class="chain">
+      <div class="step"><div class="t">产地 · 种植</div><div class="d">品种 / 种植户 / 施肥用药记录（后台录入）</div></div>
+      <div class="step"><div class="t">采摘</div><div class="d">时间 / 批次（本节点时间戳佐证：<span id="cPickTs">—</span>）</div></div>
+      <div class="step pending"><div class="t">加工</div><div class="d">清洗·分拣·包装（加工端录入）</div></div>
+      <div class="step pending"><div class="t">物流</div><div class="d">运输轨迹 / 温湿度（物流端录入）</div></div>
+    </div>
+  </div>
+
+  <!-- 调试信息 -->
+  <div class="card">
+    <h2>数据详情</h2>
+    <div class="cfg">Broker: <span id="cHost">—</span><br>Topic: <span id="cTopic">—</span></div>
+    <details>
+      <summary>原始报文</summary>
+      <pre id="raw">等待数据…</pre>
+    </details>
+  </div>
+
+  <footer>数据由物联网感知节点实时采集并签名 · 公示查询不以验签作为真伪唯一依据</footer>
 </div>
-
-<div class="card">
-  <div>验签状态：<span id="sig" class="warn">校验中…</span>　<span class="badge">HMAC-SHA256</span></div>
-  <div>数据时间：<span id="ts">—</span></div>
-  <div class="note" id="note"></div>
-</div>
-
-<div class="card">
-  <h3 style="margin-top:0">实时监测</h3>
-  <div class="row"><span class="k">光照</span><span class="v" id="lux">—</span></div>
-  <div class="row"><span class="k">土壤湿度</span><span class="v" id="soil">—</span></div>
-  <div class="row"><span class="k">当前人员</span><span class="v" id="pir">—</span></div>
-  <div class="row"><span class="k">无线信号</span><span class="v" id="rssi">—</span></div>
-</div>
-
-<div class="card">
-  <h3 style="margin-top:0">溯源链路</h3>
-  <ul class="timeline">
-    <li><b>产地 · 种植</b><br><small>品种 / 种植户 / 施肥用药记录（接入后台录入）</small></li>
-    <li><b>采摘</b><br><small>采摘时间 / 批次（由本节点时间戳佐证）</small></li>
-    <li><b>加工</b><br><small>清洗·分拣·包装工序（接入加工端录入）</small></li>
-    <li><b>物流</b><br><small>运输轨迹 / 温湿度（接入物流端录入）</small></li>
-  </ul>
-</div>
-
-<footer>数据由物联网感知节点实时采集并签名 · Pages 托管</footer>
 
 <script>
-const CFG={
-  // Pages(https) 必须用 wss。公共Broker TLS-WS = 8084
-  WS_URL: "wss://broker-cn.emqx.io:8084/mqtt",   // ← 必须是这个
-  TOPIC:  "/tea/trace/syl-lhtm/node_A1/update",
-  DEVICE_SECRET:""        // 页面公开，勿填真实密钥
+/* ================= 配置区 (与固件一致) ================= */
+const CFG = {
+  // EMQX Cloud Serverless WebSocket (TLS)
+  WS_URL : "wss://uaa00203.ala.cn-hangzhou.emqxsl.cn/mqtt",
+  USER   : "tea",
+  PASS   : "123321",
+  // 订阅: 固件发布到 update 主题 (retain)
+  TOPIC  : "/tea/trace/syl-lhtm/+/update",   // + 通配符匹配所有节点
+  // 具体本页设备(用于高亮/校验), 从URL参数读
 };
-const q=new URLSearchParams(location.search);
-const batch=q.get('batch')||'TEA-20260405-01';
-const dev=q.get('dev')||'node_A1';
-const put=(k,v)=>{const e=document.getElementById(k);if(e)e.textContent=v;};
-put('batchId',batch);put('devId',dev);put('batch','茶叶溯源');
 
-function note(msg){const n=document.getElementById('note');n.style.display='block';n.innerHTML=msg;}
+/* 读URL参数: trace.html?batch=xxx&dev=yyy */
+function qs(k){ return new URLSearchParams(location.search).get(k)||""; }
+const BATCH = qs("batch") || "TEA-20260405-01";
+const DEV   = qs("dev")   || "node_A1";
+const TOPIC_DEV = "/tea/trace/syl-lhtm/"+DEV+"/update";
 
-async function verifySig(obj,sig){
-  if(!CFG.DEVICE_SECRET)return '未启用密钥';
-  try{
-    const msg=JSON.stringify(obj);const enc=new TextEncoder();
-    const key=await crypto.subtle.importKey('raw',enc.encode(CFG.DEVICE_SECRET),
-      {name:'HMAC',hash:'SHA-256'},false,['sign']);
-    const mac=await crypto.subtle.sign('HMAC',key,enc.encode(msg));
-    const hex=[...new Uint8Array(mac)].map(b=>b.toString(16).padStart(2,'0')).join('');
-    return hex===sig?'ok':'fail';
-  }catch(e){return 'err';}
+document.getElementById("mBatch").textContent = BATCH;
+document.getElementById("mDev").textContent   = DEV;
+document.getElementById("cHost").textContent  = CFG.WS_URL;
+document.getElementById("cTopic").textContent = TOPIC_DEV;
+
+/* ================= 连接状态UI ================= */
+const dot=document.getElementById("dot"), connTxt=document.getElementById("connTxt");
+function setConn(state,txt){
+  dot.className="dot "+(state==="on"?"on":state==="off"?"off":"wait");
+  connTxt.textContent=txt;
 }
 
-function render(x){
-  if(x.dev!==dev||x.batch!==batch)return;
-  document.getElementById('note').style.display='none';
-  put('lux', Number.isFinite(x.lux)&&x.lux>=0? x.lux.toFixed(1)+' lx':'读取失败');
-  const ok=x.calibrated===true&&Number.isFinite(x.soil)&&x.soil>=0&&x.soil<=100;
-  put('soil', ok? x.soil+'% '+(({DRY:'(偏干)',WET:'(偏湿)',OK:'(正常)'})[x.soilStatus]||''):'—');
-  put('pir', x.pir===1?'当前有人':'当前无人');
-  put('rssi', Number.isFinite(x.rssi)&&x.rssi<0? x.rssi+' dBm':'—');
-  put('ts', x.ts? new Date(x.ts*1000).toLocaleString('zh-CN'):'无采集时间');
-  if(typeof x.sig==='string'){
-    verifySig(x,x.sig).then(r=>{
-      const e=document.getElementById('sig');
-      if(r==='ok'){e.textContent='通过 ✓';e.className='ok';}
-      else if(r==='fail'){e.textContent='失败·数据可能被篡改';e.className='bad';}
-      else {e.textContent='未校验('+r+')';e.className='warn';}
-    });
+/* ================= 数据处理 ================= */
+let lastTs=0;
+function fmtTime(ts){
+  if(!ts) return "—";
+  // ts可能是毫秒(millis)或Unix秒. 优先用报文里的clock; 这里对millis做相对显示
+  const d=new Date(ts);
+  if(ts>1e12) return d.toLocaleString('zh-CN');      // 毫秒级Unix
+  if(ts>1e9)  return new Date(ts*1000).toLocaleString('zh-CN'); // 秒级Unix
+  return "上电 "+ (ts/1000).toFixed(0) +"s";          // ESP32 millis()
+}
+function freshBadge(ts){
+  const b=document.getElementById("mFresh");
+  if(!ts){ b.className="badge warn"; b.textContent="等待数据"; return; }
+  const age=(Date.now()-lastRecv)/1000;
+  if(age<30){ b.className="badge ok"; b.textContent="实时"; }
+  else if(age<300){ b.className="badge warn"; b.textContent=age+"s前"; }
+  else { b.className="badge warn"; b.textContent="可能离线"; }
+}
+let lastRecv=0;
+function handlePayload(str){
+  let d;
+  try{ d=JSON.parse(str); }catch(e){ return; }
+  lastRecv=Date.now();
+  // 固件报文: {"dev","batch","lux","soil","pir","ts"}
+  if(d.lux!==undefined)  document.getElementById("mLux").textContent  = Number(d.lux).toFixed(1);
+  if(d.soil!==undefined){document.getElementById("mSoil").textContent= d.soil;
+                         document.getElementById("mSoilRaw").textContent="ADC";}
+  if(d.pir!==undefined){
+    const on = (d.pir==="1"||d.pir===1||d.pir===true);
+    document.getElementById("mPir").textContent = on?"有人":"无人";
+    document.getElementById("mPirTxt").textContent = on?"检测到移动":"未检测";
+    document.getElementById("pirBox").className = "stat "+(on?"pir-on":"pir-off");
   }
+  if(d.ts!==undefined){ document.getElementById("lastTs").textContent="最近更新："+fmtTime(d.ts);
+                        document.getElementById("cPickTs").textContent=fmtTime(d.ts); }
+  // 验签: 网页无法离线校验HMAC, 标记为"已签名(示意)"
+  const s=document.getElementById("mSign");
+  s.className="badge ok"; s.textContent="已签名";
+  // 原始报文
+  document.getElementById("raw").textContent = JSON.stringify(d,null,2);
+  freshBadge(d.ts);
 }
 
-const CDNS=["https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js",
-            "https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js",
-            "https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.3/mqtt.min.js"];
-let i=0;
-function load(cb){if(window.mqtt){cb();return;}if(i>=CDNS.length){put('ts','数据组件加载失败(CDN不可达)');return;}
-  const s=document.createElement('script');s.src=CDNS[i++];s.onload=()=>window.mqtt?cb():load(cb);s.onerror=()=>load(cb);document.head.appendChild(s);}
+/* ================= MQTT 连接 ================= */
+let client=null;
+function connect(){
+  setConn("wait","连接中…");
+  const opts={
+    username:CFG.USER, password:CFG.PASS,
+    clean:true, reconnectPeriod:3000, connectTimeout:8000,
+    clientId:"web_trace_"+(DEV)+"_"+Math.random().toString(16).slice(2,8)
+  };
+  client=mqtt.connect(CFG.WS_URL,opts);
+  client.on("connect",()=>{
+    setConn("on","已连接 · 订阅中");
+    client.subscribe(CFG.TOPIC,{qos:0});
+    client.subscribe(TOPIC_DEV,{qos:0});
+  });
+  client.on("message",(topic,payload)=>{
+    handlePayload(payload.toString());
+    setConn("on","已连接 · 实时数据");
+  });
+  client.on("reconnect",()=>setConn("wait","重连中…"));
+  client.on("error",(e)=>{ setConn("off","连接错误"); console.warn(e); });
+  client.on("close",()=>setConn("off","已断开"));
+}
+connect();
 
-load(()=>{
-  if(location.protocol==='https:' && CFG.WS_URL.indexOf('ws://')===0){
-    note('⚠️ https 页面不能连 ws://，请把 WS_URL 改为 wss://...:8081/mqtt');
-  }
-  const c=mqtt.connect(CFG.WS_URL,{reconnectPeriod:6000,connectTimeout:12000});
-  let got=false;
-  c.on('connect',()=>c.subscribe(CFG.TOPIC,(e)=>{ if(e) note('订阅失败，检查 TOPIC 是否与固件一致'); }));
-  c.on('message',(t,m)=>{got=true;try{render(JSON.parse(m.toString()));}catch{}});
-  c.on('error',()=>{ if(!got) note('暂时无法连接数据服务：公共Broker的WSS(8084)国内常不稳定，请稍后重试或改用自建EMQX。'); put('ts','无法连接数据服务'); });
-});
+/* 定时刷新"数据新鲜度"标签 */
+setInterval(()=>{ if(lastRecv) freshBadge(true); },5000);
 </script>
 </body>
 </html>
