@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>茶叶溯源 · 消费者查询</title>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js"></script>
+<script>
+if(typeof mqtt==='undefined'){
+  document.write('<script src="https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js"><\/script>');
+}
+</script>
+<style>
+:root{--green:#2e6b4f;--green2:#e8f3ec;--line:#e3e8e5;--txt:#1f2a24;--sub:#6b7a70;}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+     background:#f6f8f6;color:var(--txt);line-height:1.6;padding:0 0 40px}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}
+header{background:linear-gradient(135deg,#2e6b4f,#3f8a63);color:#fff;padding:26px 16px 22px;text-align:center}
+header h1{font-size:20px;font-weight:600;letter-spacing:1px}
+header p{font-size:12px;opacity:.85;margin-top:6px}
+.bar{display:flex;align-items:center;justify-content:center;gap:8px;
+     font-size:13px;padding:10px;margin:14px 0;border-radius:8px;background:#fff;border:1px solid var(--line)}
+.dot{width:9px;height:9px;border-radius:50%;background:#bbb;flex:none}
+.dot.ok{background:#22a565;box-shadow:0 0 0 3px rgba(34,165,101,.15)}
+.dot.bad{background:#e2483d;box-shadow:0 0 0 3px rgba(226,72,61,.15)}
+.dot.wait{background:#e8a33d;animation:pl 1s infinite}
+@keyframes pl{50%{opacity:.35}}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0}
+.card h2{font-size:15px;color:var(--green);margin-bottom:12px;padding-left:9px;border-left:3px solid var(--green)}
+.row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px dashed var(--line);font-size:14px}
+.row:last-child{border-bottom:0}
+.row .k{color:var(--sub);font-size:13px}
+.row .v{font-weight:600;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:10px;background:var(--green2);color:var(--green)}
+.tag.warn{background:#fdf3e3;color:#a5701a}
+.tag.bad{background:#fdeceb;color:#c23b31}
+.tl{position:relative;padding-left:18px}
+.tl:before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:2px;background:var(--line)}
+.tl .it{position:relative;padding:0 0 16px}
+.tl .it:last-child{padding-bottom:0}
+.tl .it:before{content:"";position:absolute;left:-17px;top:5px;width:9px;height:9px;border-radius:50%;
+               background:#fff;border:2px solid var(--green)}
+.tl .t{font-size:14px;font-weight:600;color:var(--green)}
+.tl .d{font-size:12px;color:var(--sub);margin-top:2px}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;word-break:break-all;color:var(--sub)}
+details{margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:10px;background:#fafbfa}
+summary{cursor:pointer;font-size:13px;color:var(--green);font-weight:600}
+.log{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;line-height:1.7;
+     white-space:pre-wrap;word-break:break-all;background:#1e2a23;color:#c8e6d4;
+     padding:10px;border-radius:6px;margin-top:8px;max-height:280px;overflow:auto}
+.note{font-size:12px;color:var(--sub);background:#f0f5f1;border-left:3px solid var(--green);
+      padding:9px 11px;border-radius:0 6px 6px 0;margin-top:10px}
+.note.err{background:#fdf1f0;border-left-color:#e2483d;color:#a33b32}
+footer{text-align:center;font-size:11px;color:#9aa89e;margin-top:22px}
+button{font-size:12px;padding:5px 12px;border:1px solid var(--green);background:#fff;color:var(--green);
+       border-radius:6px;cursor:pointer;margin-left:6px}
+button:active{background:var(--green2)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>茶叶溯源 · 消费者查询</h1>
+  <p>物联网感知节点实时采集 · 数据上链留痕</p>
+</header>
+
+<div class="wrap">
+
+  <div class="bar">
+    <span class="dot wait" id="dot"></span>
+    <span id="connTxt">正在连接溯源节点…</span>
+    <button onclick="retry()">重连</button>
+  </div>
+
+  <div class="card">
+    <h2>批次信息</h2>
+    <div class="row"><span class="k">批次号</span><span class="v" id="batch">—</span></div>
+    <div class="row"><span class="k">设备节点</span><span class="v" id="dev">—</span></div>
+    <div class="row"><span class="k">验签状态</span><span class="v"><span class="tag warn" id="sign">未签名（示意）</span></span></div>
+    <div class="row"><span class="k">数据时间</span><span class="v" id="ts">—</span></div>
+  </div>
+
+  <div class="card">
+    <h2>实时监测</h2>
+    <div class="row"><span class="k">光照</span><span class="v" id="lux">—</span></div>
+    <div class="row"><span class="k">土壤湿度</span><span class="v" id="soil">—</span></div>
+    <div class="row"><span class="k">当前人员</span><span class="v" id="pir">—</span></div>
+    <div class="row"><span class="k">无线信号</span><span class="v" id="rssi">—</span></div>
+    <div class="note" id="dataNote">等待节点上报数据…</div>
+  </div>
+
+  <div class="card">
+    <h2>溯源链路</h2>
+    <div class="tl">
+      <div class="it"><div class="t">产地 · 种植</div><div class="d">品种 / 种植户 / 施肥用药记录（接入后台录入）</div></div>
+      <div class="it"><div class="t">采摘</div><div class="d">采摘时间 / 批次（由本节点时间戳佐证）</div></div>
+      <div class="it"><div class="t">加工</div><div class="d">清洗·分拣·包装工序（接入加工端录入）</div></div>
+      <div class="it"><div class="t">物流</div><div class="d">运输轨迹 / 温湿度（接入物流端录入）</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>数据详情</h2>
+    <div class="row"><span class="k">Broker</span><span class="v mono" id="bUrl">—</span></div>
+    <div class="row"><span class="k">Topic</span><span class="v mono" id="topic">—</span></div>
+    <details>
+      <summary>原始报文</summary>
+      <div class="log" id="raw">（暂无数据）</div>
+    </details>
+    <details open>
+      <summary>连接诊断详情</summary>
+      <div class="log" id="diag">等待启动…</div>
+    </details>
+  </div>
+
+  <footer>数据由物联网感知节点采集 · Pages 托管</footer>
+</div>
+
+<script>
+/* ==========================================================
+ *  茶叶溯源 · 消费者查询页
+ *  ★ 关键事实(EMQX 官方文档):
+ *    EMQX Cloud Serverless 仅支持:
+ *      MQTT over TLS  -> 8883
+ *      WebSocket over TLS -> 8084, 路径 /mqtt
+ *    不支持 1883 / 8083, 也没有 443 的 WebSocket 入口
+ *  => 浏览器唯一可用: wss://<host>:8084/mqtt
+ * ========================================================== */
+var HOST   = 'uaa00203.ala.cn-hangzhou.emqxsl.cn';
+var USER   = 'tea';
+var PASS   = '123321';
+var TOPIC  = '/tea/trace/syl-lhtm/node_A1/update';
+var SUB    = '/tea/trace/syl-lhtm/+/update';
+
+/* 按官方规范排序: Serverless 只有 8084+/mqtt 是真可用的 */
+var PLANS = [
+  {n:'A', url:'wss://'+HOST+':8084/mqtt', user:USER, pass:PASS, d:'Serverless 官方 WSS(8084/mqtt)'},
+  {n:'B', url:'wss://'+HOST+'/mqtt',      user:USER, pass:PASS, d:'443 + /mqtt 路径'},
+  {n:'C', url:'wss://'+HOST+':8084',      user:USER, pass:PASS, d:'8084 无路径'},
+  {n:'D', url:'wss://'+HOST,              user:USER, pass:PASS, d:'443 无路径'},
+  {n:'E', url:'wss://'+HOST+':8083/mqtt', user:USER, pass:PASS, d:'8083( Serverless 不支持,仅供对照)'},
+  {n:'F', url:'wss://'+HOST+':8084/mqtt', user:'',   pass:'',   d:'匿名(官方不支持,用于定性)'}
+];
+
+var client=null, planIdx=0, t0=Date.now(), got=false, tried={};
+function ts(){ var d=new Date(),p=function(x){return (x<10?'0':'')+x};
+  return p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()); }
+function L(m){ var e=document.getElementById('diag');
+  e.value=(e.value?e.value+'\n':'')+ts()+' '+m; e.scrollTop=e.scrollHeight; }
+function setDot(c,t){ document.getElementById('dot').className='dot '+c;
+  document.getElementById('connTxt').textContent=t; }
+
+/* ---- URL 参数 ---- */
+var Q={};
+(function(){ var s=location.search.replace(/^\?/,'').split('&');
+  for(var i=0;i<s.length;i++){ var kv=s[i].split('=');
+    if(kv[0]) Q[decodeURIComponent(kv[0])]=decodeURIComponent(kv[1]||''); } })();
+document.getElementById('batch').textContent=Q.batch||'TEA-20260405-01';
+document.getElementById('dev').textContent  =Q.dev  ||'node_A1';
+document.getElementById('topic').textContent=SUB;
+
+function fmtTime(v){
+  if(v===undefined||v===null||v==='') return '—';
+  if(typeof v==='number'||/^\d+$/.test(v)){
+    var s=Math.floor(v/1000);
+    if(s>4102444800) s=Math.floor(s/1000);           /* 毫秒级 unix */
+    if(s<100000000){                                 /* millis(): 上电秒 */
+      var h=Math.floor(s/3600),m=Math.floor((s%3600)/60);
+      return '上电 '+h+' 小时 '+m+' 分（非绝对时间）';
+    }
+    try{ return new Date(s*1000).toLocaleString('zh-CN'); }catch(e){ return String(v); }
+  }
+  return String(v);
+}
+
+function onMsg(m){
+  var j=null;
+  try{ j=JSON.parse(m.payloadString||m.payloadToString()); }catch(e){}
+  if(!j) return;
+  got=true;
+  document.getElementById('raw').textContent=JSON.stringify(j,null,2);
+  if(j.lux!==undefined)  document.getElementById('lux').textContent =
+      (Number(j.lux)).toFixed(1)+' lux';
+  if(j.soil!==undefined) document.getElementById('soil').textContent = j.soil+' %';
+  document.getElementById('pir').textContent =
+      (j.pir===1||j.pir==='1'||j.pir===true)?'有人':'无人';
+  document.getElementById('rssi').textContent =
+      (j.rssi!==undefined&&j.rssi!==null)?(j.rssi+' dBm'):'—';
+  document.getElementById('ts').textContent=fmtTime(j.ts);
+  document.getElementById('sign').textContent = j.sign?'已签名':'未签名（示意）';
+  document.getElementById('sign').className='tag '+(j.sign?'':'warn');
+  document.getElementById('dataNote').textContent='数据已更新（retain 保留消息）';
+  document.getElementById('dataNote').className='note';
+  L('✔ 收到数据: '+JSON.stringify(j).slice(0,200));
+}
+
+function tryNext(){
+  if(planIdx>=PLANS.length){
+    setDot('bad','连接失败 — 请看诊断详情');
+    L('=== 全部方案均失败 ===');
+    L('结论: Serverless 标准入口为 wss://'+HOST+':8084/mqtt');
+    L('若该方案也失败, 优先排查: 1)部署是否被系统停止(30天无连接会停)');
+    L('2)控制台 访问控制-客户端认证 里 tea 是否存在 3)浏览器控制台红色报错');
+    return;
+  }
+  var p=PLANS[planIdx++];
+  document.getElementById('bUrl').textContent=p.url;
+  setDot('wait','尝试方案 '+p.n+' …');
+  L('--- 方案 '+p.n+': '+p.url+'  ('+p.d+')');
+  try{
+    if(client) { try{client.end(true);}catch(e){} client=null; }
+  }catch(e){}
+  var opts={connectTimeout:6000,reconnectPeriod:0,clean:true,
+            clientId:'trace_'+Math.random().toString(16).slice(2,10)};
+  if(p.user){ opts.username=p.user; opts.password=p.pass; }
+  try{
+    client=mqtt.connect(p.url,opts);
+  }catch(e){ L('  ✗ 构造异常: '+e.message); tryNext(); return; }
+  var done=false;
+  var tm=setTimeout(function(){ if(!done){done=true;
+      L('  ✗ 超时6s'); try{client.end(true);}catch(e){} tryNext();} },6500);
+  client.on('connect',function(){
+    if(done) return; done=true; clearTimeout(tm);
+    setDot('ok','已连接 · 实时监听中');
+    L('  ✔ 连接成功! 采用方案 '+p.n);
+    tried.ok=p.n;
+    client.subscribe(SUB,{qos:0},function(err){
+      if(err) L('  ✗ 订阅失败: '+err.message);
+      else    L('  ✔ 已订阅 '+SUB);
+    });
+    setTimeout(function(){ if(!got){
+      L('  ⚠ 已连上但暂无数据: 检查 ESP32 是否上报过(retain)');
+      document.getElementById('dataNote').textContent='已连上 broker，但暂无数据。请确认 ESP32 已成功上报（串口 pubOk > 0）。';
+      document.getElementById('dataNote').className='note err';
+    } },3000);
+  });
+  client.on('message',onMsg);
+  client.on('error',function(e){
+    if(done) return; done=true; clearTimeout(tm);
+    L('  ✗ error: '+(e&&e.message?e.message:e));
+    try{client.end(true);}catch(_){}
+    tryNext();
+  });
+  client.on('close',function(){
+    if(!done){ L('  · close(连接未建立即关闭)'); }
+  });
+}
+
+function retry(){ planIdx=0; got=false; L('=== 手动重连 ==='); tryNext(); }
+
+L('页面加载完成');
+L('Host: '+HOST);
+L('Serverless 规范: WSS=8084 路径/mqtt ; 不支持 443/1883/8083');
+if(typeof mqtt==='undefined'){ L('✗ mqtt.min.js 未加载(CDN 被拦截)');
+  setDot('bad','MQTT 库加载失败'); }
+else{ tryNext(); }
+</script>
+</body>
+</html>
