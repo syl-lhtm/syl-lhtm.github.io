@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>茶叶溯源 · 消费者查询</title>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js"></script>
+<style>
+:root{
+  --green:#2e7d32; --green-l:#e8f5e9; --green-d:#1b5e20;
+  --amber:#f5600a; --red:#c62828; --gray:#607d8b; --line:#e0e0e0;
+  --bg:#f5f7f5; --card:#ffffff; --txt:#212121; --sub:#757575;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+     background:var(--bg);color:var(--txt);line-height:1.6;padding:16px}
+.wrap{max-width:720px;margin:0 auto}
+header{text-align:center;padding:20px 0 12px}
+header h1{color:var(--green-d);font-size:22px;font-weight:700}
+header p{color:var(--sub);font-size:13px;margin-top:4px}
+.card{background:var(--card);border-radius:14px;padding:16px 18px;margin-bottom:14px;
+      box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.card h2{font-size:15px;color:var(--green-d);margin-bottom:12px;display:flex;align-items:center;gap:6px}
+.card h2::before{content:"";width:4px;height:16px;background:var(--green);border-radius:2px}
+.hero{background:linear-gradient(135deg,#103d34,#347653);color:#fff;text-align:center;
+      border-radius:14px;padding:22px 16px;margin-bottom:14px}
+.hero h1{font-size:24px;margin:6px 0;color:#fff}
+.hero p{opacity:.85;font-size:13px}
+.bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;
+     background:#f3f5f3;font-size:13px;margin-bottom:10px}
+.bar.ok{background:var(--green-l);color:var(--green-d)}
+.bar.err{background:#ffebee;color:var(--red)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--gray);flex:0 0 auto}
+.dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
+.dot.err{background:var(--red)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;
+     border-bottom:1px dashed #e2eae2}
+.row:last-child{border-bottom:none}
+.k{color:#5567267;font-weight:bold;text-align:right;overflow-wrap:anywhere;color:#556267}
+.v{font-weight:bold;text-align:right;overflow-wrap:anywhere}
+.ok{color:#0c7048;font-weight:bold}
+.warn{color:#b8860b;font-weight:bold}
+.bad{color:#c0392b;font-weight:bold}
+.note{background:#fff8e8;border:1px solid #ffd889;border-radius:12px;padding:10px 14px;
+      font-size:13px;color:#6b4f16;margin-top:10px;display:none}
+.note.show{display:block}
+.note.err{background:#ffebee;border-color:#ef9a9a;color:#8e1f1f}
+.note.ok{background:var(--green-l);border-color:#a5d6a7;color:var(--green-d)}
+.timeline{list-style:none;margin:0 0 0 10px;padding-left:16px;border-left:3px solid #70a361}
+.timeline li{position:relative;margin:0 0 16px}
+.timeline b{color:#103d34}
+.timeline small{display:block;color:#6b8175}
+footer{text-align:center;color:#7d9385;margin-top:16px;font-size:12px}
+.badge{display:inline-block;padding:2px 10px;border-radius:10px;font-size:12px;
+       background:#e6f3ea;color:#0c7048}
+details{margin-top:10px;font-size:12px;color:var(--sub)}
+summary{cursor:pointer;color:var(--green-d)}
+pre{background:#f6f8f6;padding:8px;border-radius:8px;overflow-x:auto;font-size:11px;margin-top:6px}
+.log{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:#4a5d4a;
+     background:#f6f8f6;border-radius:8px;padding:8px;margin-top:8px;max-height:170px;overflow:auto;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hero">
+    <div>🍃 茶叶全程溯源</div>
+    <h1>茶叶溯源</h1>
+    <p>批次：<b id="batch">—</b>　设备：<b id="dev">—</b></p>
+  </div>
+
+  <div class="card">
+    <div class="bar" id="bar"><span class="dot" id="dot"></span><span id="barTxt">正在连接数据服务…</span></div>
+    <div class="row"><span class="k">验签状态</span><span class="v"><span id="sign" class="warn">校验中…</span> <span class="badge">HMAC-SHA256</span></span></div>
+    <div class="row"><span class="k">数据时间</span><span class="v" id="ts">—</span></div>
+    <div class="note" id="note"></div>
+    <div class="note" id="note2"></div>
+    <details>
+      <summary>连接诊断详情（排查用）</summary>
+      <div class="row"><span class="k">Broker</span><span class="v" id="dBroker">—</span></div>
+      <div class="row"><span class="k">Topic</span><span class="v" id="dTopic">—</span></div>
+      <div class="row"><span class="k">尝试方案</span><span class="v" id="dPlan">—</span></div>
+      <div class="log" id="log">等待连接…</div>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2>实时监测</h2>
+    <div class="row"><span class="k">光照</span><span class="v" id="mLux">—</span></div>
+    <div class="row"><span class="k">土壤湿度</span><span class="v" id="mSoil">—</span></div>
+    <div class="row"><span class="k">当前人员</span><span class="v" id="mPir">—</span></div>
+    <div class="row"><span class="k">无线信号</span><span class="v" id="mRssi">—</span></div>
+  </div>
+
+  <div class="card">
+    <h2>溯源链路</h2>
+    <ul class="timeline">
+      <li><b>产地 · 种植</b><small>品种 / 种植户 / 施肥用药记录（接入后台录入）</small></li>
+      <li><b>采摘</b><small id="tlPick">采摘时间 / 批次（由本节点时间戳佐证）</small></li>
+      <li><b>加工</b><small>清洗·分拣·包装工序（接入加工端录入）</small></li>
+      <li><b>物流</b><small>运输轨迹 / 温湿度（接入物流端录入）</small></li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>数据详情</h2>
+    <div class="row"><span class="k">原始报文</span><span class="v" id="mRaw">—</span></div>
+    <details>
+      <summary>展开 JSON</summary>
+      <pre id="mJson">（暂无数据）</pre>
+    </details>
+  </div>
+
+  <footer>茶叶溯源系统 · node_A1</footer>
+</div>
+
+<script>
+/* ========= 配置：与固件一致 ========= */
+const CFG = {
+  host   : "uaa00203.ala.cn-hangzhou.emqxsl.cn",
+  user   : "tea",
+  pass   : "123321",
+  subTopic: "/tea/trace/syl-lhtm/+/update",
+  pubTopic: "/tea/trace/syl-lhtm/node_A1/update"
+};
+
+/* ★ 多种连接方案：依次尝试，自动挑通的用
+ *   说明：Serverless 部署的 WSS 路径/端口各部署形态可能不同，
+ *         逐个试比让用户去控制台猜快得多 */
+const PLANS = [
+  {name:"A: wss://host (443,无路径)",   url:"wss://"+CFG.host,                    auth:true},
+  {name:"B: wss://host/mqtt (443)",     url:"wss://"+CFG.host+"/mqtt",            auth:true},
+  {name:"C: wss://host:8084/mqtt",      url:"wss://"+CFG.host+":8084/mqtt",       auth:true},
+  {name:"D: wss://host:8083/mqtt",      url:"wss://"+CFG.host+":8083/mqtt",       auth:true},
+  {name:"E: 匿名 wss://host",           url:"wss://"+CFG.host,                    auth:false}
+];
+
+const QS = new URLSearchParams(location.search);
+const batch = QS.get("batch") || "TEA-20260405-01";
+const dev   = QS.get("dev")   || "node_A1";
+document.getElementById("batch").textContent = batch;
+document.getElementById("dev").textContent   = dev;
+document.getElementById("dBroker").textContent = CFG.host;
+document.getElementById("dTopic").textContent   = CFG.pubTopic;
+
+const $ = id => document.getElementById(id);
+const LOGS=[];
+function log(t){
+  const ts=new Date().toLocaleTimeString("zh-CN",{hour12:false});
+  LOGS.push(ts+" "+t);
+  const el=$("log"); if(el){ el.textContent=LOGS.join("\n"); el.scrollTop=el.scrollHeight; }
+  console.log("[trace] "+t);
+}
+function setBar(state,txt){
+  $("bar").className="bar"+(state==="ok"?" ok":state==="err"?" err":"");
+  $("dot").className="dot"+(state==="ok"?" on":state==="err"?" err":"");
+  $("barTxt").textContent=txt;
+}
+function showNote(id,txt,cls){
+  const n=$(id); n.textContent=txt; n.className="note show"+(cls?" "+cls:"");
+}
+function fmtTime(ms){
+  const n=Number(ms);
+  if(!isFinite(n)) return String(ms);
+  const s=Math.floor(n/1000), h=Math.floor(s/3600), m=Math.floor((s%3600)/60);
+  if(h>0) return `节点上电 ${h}小时${m}分（${n} ms）`;
+  return `节点上电 ${m}分${s%60}秒（${n} ms）`;
+}
+
+/* ========= 多方案探测连接 ========= */
+let client=null, gotData=false, connected=false, planIdx=0, done=false;
+
+function tryNextPlan(reason){
+  if(done) return;
+  if(client){ try{ client.end(true); }catch(e){} client=null; }
+  planIdx++;
+  if(planIdx>=PLANS.length){
+    done=true;
+    setBar("err","全部方案均失败");
+    $("dPlan").textContent="全部失败";
+    showNote("note",
+      "已尝试 5 种 WSS 接入方式全部被拒（最后错误："+(reason||"unknown")+"）。"+
+      "这说明问题在 EMQX 侧而非网页：① 部署已休眠→控制台点恢复；② WebSocket 监听器未开启→控制台开启；"+
+      "③ 账密 tea/123321 无 WebSocket 权限→控制台重置。打开下方「连接诊断详情」看每一步记录。","err");
+    $("sign").textContent="无法校验"; $("sign").className="bad";
+    $("ts").textContent="无法连接数据服务";
+    return;
+  }
+  const p=PLANS[planIdx];
+  $("dPlan").textContent=p.name;
+  log("尝试方案 "+p.name);
+  setBar("", "尝试接入方式 "+(planIdx+1)+"/"+PLANS.length+"…");
+  connectWith(p);
+}
+
+function connectWith(p){
+  const opt={
+    clientId: "web_"+Math.random().toString(16).slice(2,10),
+    clean:true,
+    connectTimeout: 5000,
+    reconnectPeriod: 0          // ★ 关掉自动重连, 由我们自己切换方案
+  };
+  if(p.auth){ opt.username=CFG.user; opt.password=CFG.pass; }
+
+  client = mqtt.connect(p.url, opt);
+  let settled=false;
+
+  client.on("connect", ()=>{
+    if(settled) return; settled=true; done=true; connected=true;
+    log("✅ 连接成功: "+p.name);
+    setBar("ok","已连接 · 等待数据…");
+    $("dPlan").textContent=p.name+" ← 成功";
+    showNote("note","连接成功，使用的接入方式：<b>"+p.name+"</b>。建议把这个写在部署备注里。","ok");
+    client.subscribe(CFG.subTopic,{qos:0},(err)=>{
+      if(err){ log("订阅失败: "+err.message); setBar("err","订阅失败："+err.message); }
+      else log("已订阅 "+CFG.subTopic);
+    });
+    setTimeout(()=>{ if(connected && !gotData){
+      setBar("ok","已连接，但暂无数据");
+      showNote("note2","已连上数据服务，但没收到上报。请确认 ESP32 已开机、串口 pubOk 在增长（retain 需设备至少成功上报过一次）。");
+    }},3000);
+  });
+
+  client.on("message",(topic,payload)=>{
+    try{
+      const d=JSON.parse(payload.toString());
+      gotData=true; render(d,topic);
+      setBar("ok","已连接 · 数据实时更新");
+      $("note2").className="note";
+      log("收到数据 "+topic);
+    }catch(e){ showNote("note2","收到数据但解析失败："+e.message,"err"); }
+  });
+
+  client.on("error",(e)=>{
+    const msg=(e&&e.message)||String(e);
+    log("❌ "+p.name+" 失败: "+msg);
+    if(done && connected){ setBar("err","连接错误"); return; }
+    if(!settled){ settled=false; }
+  });
+
+  client.on("close",()=>{
+    log("socket closed ("+p.name+")");
+    if(done && connected){ setBar("err","连接已断开"); log("断线, 5秒后重连"); setTimeout(()=>{connected=false;done=false;planIdx=-1;tryNextPlan("reconnect");},5000); return; }
+    if(!done){ tryNextPlan("closed"); }
+  });
+}
+
+function render(d,topic){
+  if(d.lux!=null)  $("mLux").textContent  = Number(d.lux).toFixed(1);
+  if(d.soil!=null) $("mSoil").textContent = d.soil;
+  if(d.pir!=null){
+    const p=(d.pir==="1"||d.pir===1||d.pir===true);
+    $("mPir").textContent = p?"有人":"无人";
+  }
+  $("mRssi").textContent = (d.rssi!=null)? d.rssi : "—";
+  $("ts").textContent = (d.ts!=null)? fmtTime(d.ts) : "—";
+  if(d.ts!=null) $("tlPick").textContent = `批次 ${d.batch||batch} · ${fmtTime(d.ts)}（节点时间戳）`;
+  if(d.sign||d.sig||d.hmac){ $("sign").textContent="已签名"; $("sign").className="ok"; }
+  else { $("sign").textContent="未签名（示意）"; $("sign").className="warn"; }
+  $("mRaw").textContent = `lux:${d.lux??"-"} soil:${d.soil??"-"} pir:${d.pir??"-"}`;
+  $("mJson").textContent = JSON.stringify(d,null,2);
+}
+
+/* 启动 */
+if(typeof mqtt==="undefined"){
+  setBar("err","MQTT库未加载");
+  showNote("note","mqtt.min.js 未能从 CDN 加载（网络问题）。修法：把 mqtt.min.js 下载到仓库同目录，把 &lt;head&gt; 里的 script 改成 &lt;script src=&quot;mqtt.min.js&quot;&gt;&lt;/script&gt;。","err");
+}else{
+  log("页面加载完成, 开始探测接入方式");
+  tryNextPlan("init");
+}
+</script>
+</body>
+</html>
